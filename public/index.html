@@ -101,6 +101,17 @@
                 <input type="password" id="admin-password" placeholder="管理密码">
         <button id="delete-song">删除歌曲</button>
     </div>
+    <hr style="margin:1.5rem 0">
+    <div class="storage-settings">
+        <h4>音乐存储</h4>
+        <p id="storage-status">正在读取存储配置…</p>
+        <select id="storage-backend" aria-label="音乐存储后端">
+            <option value="r2">Cloudflare R2</option>
+            <option value="webdav">WebDAV</option>
+        </select>
+        <input type="password" id="storage-admin-password" placeholder="管理密码">
+        <button id="save-storage-backend">切换存储</button>
+    </div>
 </div>
 
 <script src="static/js/utill.js"></script>
@@ -108,6 +119,7 @@
 <script src="https://musicsharing.github.io/music/music_list.js"></script>
 <script src="static/js/player.js"></script>
 <script src="static/js/get_music_list.js"></script>
+<script src="static/js/storage-settings.js"></script>
 <!-- <script src="/static/js/star.js"></script> 取消注释启用流量效果-->
 </body>
 </html>

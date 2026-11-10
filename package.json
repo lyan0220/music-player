@@ -5,16 +5,15 @@
   "repository": "https://github.com/eooce/music-service",
   "author": "eooce",
   "license": "MIT",
-  "main": "app.js",
+  "type": "module",
+  "main": "src/index.js",
   "scripts": {
-    "start": "node app.js"
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply music-player-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply music-player-db --remote"
   },
-  "dependencies": {
-    "axios": "^1.8.4",
-    "bytes": "^3.1.2",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "node-cache": "^5.1.2",
-    "range-parser": "^1.2.1"
+  "devDependencies": {
+    "wrangler": "^4.0.0"
   }
 }
