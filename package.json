@@ -7,14 +7,30 @@
   "license": "MIT",
   "main": "app.js",
   "scripts": {
-    "start": "node app.js"
+    "start": "node app.js",
+    "build": "rm -rf dist && mkdir -p dist && cp app.js service.mjs dist/ && cp -r public music dist/"
   },
   "dependencies": {
+    "@prisma/composer": "0.40.0",
+    "@prisma/composer-prisma-cloud": "0.40.0",
+    "@prisma/orm-postgres": "8.0.0-rc.25",
+    "arktype": "^2.2.3",
     "axios": "^1.8.4",
     "bytes": "^3.1.2",
-    "dotenv": "^16.4.7",
+    "effect": "4.1.4",
     "express": "^4.21.2",
     "node-cache": "^5.1.2",
+    "pg": "^8.22.0",
     "range-parser": "^1.2.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.20.0",
+    "prisma": "8.0.0-rc.35"
+  },
+  "overrides": {
+    "effect": "4.1.4",
+    "@effect/platform-bun": "4.1.4",
+    "@effect/platform-node": "4.1.4",
+    "@effect/platform-node-shared": "4.1.4"
   }
 }

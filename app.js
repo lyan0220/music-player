@@ -4,16 +4,16 @@ const fs = require('fs');
 const rangeParser = require('range-parser');
 const bytes = require('bytes');
 const NodeCache = require('node-cache');
-const axios = require('axios');  
+const axios = require('axios');
+const serviceModule = require('./service.mjs');
+const service = serviceModule.default ?? serviceModule;
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = service.port();
 
-const musicDir = path.join(__dirname, process.env.MUSIC_DIR || 'music');
-
-require('dotenv').config();
+const musicDir = path.join(__dirname, 'music');
 
 // 管理密码
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
+const ADMIN_PASSWORD = service.input().adminPassword.expose();
 
 function getContentType(ext) {
   const contentTypes = {
@@ -369,6 +369,6 @@ app.post('/api/delete/music', async (req, res) => {
 });
 
 // 启动服务器
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`music service is running on port ${PORT}`);
 });
