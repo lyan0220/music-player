@@ -20,7 +20,7 @@ export function createWebDav(env, fetcher = fetch) {
     const streamingBody = typeof ReadableStream !== "undefined" && body instanceof ReadableStream;
     const response = await fetcher(makeUrl(key), { method, headers: { Authorization: auth, ...headers }, body,
       redirect: "manual", ...(streamingBody ? { duplex: "half" } : {}) });
-    if (!response.ok && !(method === "DELETE" && response.status === 404)) throw statusError(response.status);
+    if (!response.ok && !(response.status === 404 && (method === "DELETE" || method === "HEAD"))) throw statusError(response.status);
     return response;
   };
   return {
@@ -47,6 +47,7 @@ export function createWebDav(env, fetcher = fetch) {
     },
     async head(key) {
       const r = await request(key, "HEAD");
+      if (r.status === 404) return null;
       return { key, size: Number(r.headers.get("content-length") || 0), uploaded: r.headers.get("last-modified"), etag: r.headers.get("etag"), contentType: r.headers.get("content-type") };
     },
     async get(key, range) {
