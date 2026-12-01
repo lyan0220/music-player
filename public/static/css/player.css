@@ -507,6 +507,10 @@ body {
     z-index: 1000;
     width: 80%;
     max-width: 500px;
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid #4388e0;
 }
 
@@ -515,6 +519,36 @@ body {
     font-size: 1.5rem;
     color: #4388e0;
     text-align: center;
+}
+
+.storage-settings {
+    color: #243b53;
+}
+
+.storage-settings h4 {
+    margin-bottom: 8px;
+    font-size: 1rem;
+    color: #243b53;
+}
+
+#storage-status {
+    margin-bottom: 10px;
+    color: #526579;
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.storage-settings select {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    margin: 10px 0;
+    padding: 0 12px;
+    border: 1px solid #c8d2df;
+    border-radius: 5px;
+    background: #fff;
+    color: #1f2937;
+    font: inherit;
 }
 
 .management-modal input, .management-modal button {
