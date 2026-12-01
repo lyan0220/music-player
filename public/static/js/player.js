@@ -144,12 +144,19 @@ class PlayerCreator {
 
     //根据歌曲去渲染视图
     renderSongStyle() {
+        const song = this.musics.getSongByNum(this.song_index);
+        if (!song) {
+            this.render_doms.title.html('暂无歌曲');
+            this.render_doms.singer.html('');
+            return;
+        }
+
         let {
             title,
             singer,
             songUrl,
             imageUrl
-        } = this.musics.getSongByNum(this.song_index);
+        } = song;
         this.audio.src = songUrl;
         this.render_doms.title.html(title);
         this.render_doms.singer.html(singer);
