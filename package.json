@@ -8,9 +8,12 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
-    "build": "rm -rf dist && mkdir -p dist && cp app.js service.mjs dist/ && cp -r public music dist/"
+    "build": "node build.js",
+    "test": "node --test"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1182.0",
+    "@aws-sdk/lib-storage": "^3.1182.0",
     "@prisma/composer": "0.40.0",
     "@prisma/composer-prisma-cloud": "0.40.0",
     "@prisma/orm-postgres": "8.0.0-rc.25",

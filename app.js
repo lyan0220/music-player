@@ -5,12 +5,28 @@ const rangeParser = require('range-parser');
 const bytes = require('bytes');
 const NodeCache = require('node-cache');
 const axios = require('axios');
+const { S3Client } = require('@aws-sdk/client-s3');
 const serviceModule = require('./service.mjs');
+const { createMusicStorage } = require('./music-storage');
 const service = serviceModule.default ?? serviceModule;
 const app = express();
 const PORT = service.port();
 
 const musicDir = path.join(__dirname, 'music');
+const musicBucket = service.load().music;
+const storage = createMusicStorage({
+  client: new S3Client({
+    endpoint: musicBucket.url,
+    region: 'us-east-1',
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: musicBucket.accessKeyId,
+      secretAccessKey: musicBucket.secretAccessKey
+    }
+  }),
+  bucketName: musicBucket.bucket,
+  seedDirectory: musicDir
+});
 
 // 管理密码
 const ADMIN_PASSWORD = service.input().adminPassword.expose();
@@ -23,12 +39,6 @@ function getContentType(ext) {
     '.m4a': 'audio/mp4'
   };
   return contentTypes[ext] || 'application/octet-stream';
-}
-
-// 确保音乐目录存在,不存在自动创建
-if (!fs.existsSync(musicDir)) {
-  fs.mkdirSync(musicDir, { recursive: true });
-  console.log(`Created music directory: ${musicDir}`);
 }
 
 // 创建缓存实例，TTL 设置为1小时
@@ -51,9 +61,6 @@ app.set('json spaces', 2);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// 静态文件服务
-app.use('/static', express.static(musicDir));
-
 // CORS 中间件
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
@@ -64,6 +71,10 @@ app.use((req, res, next) => {
 
 // 前端静态文件服务
 app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/static/:filename', (req, res) => {
+  res.redirect(307, `/music/${encodeURIComponent(req.params.filename)}`);
+});
 
 // 直链生成
 app.get('/music/:filename', async (req, res) => {
@@ -79,90 +90,63 @@ app.get('/music/:filename', async (req, res) => {
     return res.status(403).send('Access denied');
   }
 
-  const filepath = path.join(musicDir, filename);
-
-  // 从缓存获取文件信息
-  let fileInfo = cache.get(filepath);
-  if (!fileInfo) {
-    try {
-      const stat = await fs.promises.stat(filepath);
+  try {
+    let fileInfo = cache.get(filename);
+    if (!fileInfo) {
+      const object = await storage.head(filename);
+      if (!object) {
+        return res.status(404).send('File not found');
+      }
       fileInfo = {
-        size: stat.size,
-        mtime: stat.mtime.toUTCString(),
-        exists: true
+        size: object.ContentLength,
+        mtime: object.LastModified.toUTCString()
       };
-      cache.set(filepath, fileInfo);
-    } catch (err) {
-      return res.status(404).send('File not found');
-    }
-  }
-
-  const range = req.headers.range;
-
-  // 通用响应头
-  res.set({
-    'Cache-Control': 'public, max-age=3600',
-    'Last-Modified': fileInfo.mtime,
-    'Accept-Ranges': 'bytes',
-    'Content-Type': getContentType(path.extname(filename).toLowerCase()),
-    'Content-Disposition': 'inline; filename*=UTF-8\'\'' + encodeURIComponent(filename),
-    'X-Content-Type-Options': 'nosniff'
-  });
-
-  // 处理范围请求
-  if (range) {
-    const ranges = rangeParser(fileInfo.size, range);
-    
-    if (ranges === -1 || ranges === -2) {
-      return res.status(416).send('Range not satisfiable');
+      cache.set(filename, fileInfo);
     }
 
-    const { start, end } = ranges[0];
-    const chunk = end - start + 1;
+    const range = req.headers.range;
+    let contentLength = fileInfo.size;
+    let statusCode = 200;
+    let objectRange;
 
-    res.status(206);
-    res.set({
-      'Content-Range': `bytes ${start}-${end}/${fileInfo.size}`,
-      'Content-Length': chunk
+    if (range) {
+      const ranges = rangeParser(fileInfo.size, range);
+      if (ranges === -1 || ranges === -2 || ranges.length === 0) {
+        return res.status(416).send('Range not satisfiable');
+      }
+
+      const { start, end } = ranges[0];
+      contentLength = end - start + 1;
+      statusCode = 206;
+      objectRange = `bytes=${start}-${end}`;
+      res.set('Content-Range', `bytes ${start}-${end}/${fileInfo.size}`);
+    }
+
+    res.status(statusCode).set({
+      'Cache-Control': 'public, max-age=3600',
+      'Last-Modified': fileInfo.mtime,
+      'Accept-Ranges': 'bytes',
+      'Content-Type': getContentType(path.extname(filename).toLowerCase()),
+      'Content-Disposition': 'inline; filename*=UTF-8\'\'' + encodeURIComponent(filename),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Length': contentLength
     });
 
-    const stream = fs.createReadStream(filepath, { 
-      start, 
-      end,
-      highWaterMark: 64 * 1024 // 64KB 缓冲区
-    });
-
-    stats.totalBytes += chunk;
+    const object = await storage.get(filename, objectRange);
+    stats.totalBytes += contentLength;
     stats.requests += 1;
-
-    stream.on('error', (error) => {
+    object.Body.on('error', (error) => {
       console.error(`Stream error for ${filename}:`, error);
       if (!res.headersSent) {
         res.status(500).send('Internal server error');
       }
     });
-
-    stream.pipe(res);
-  } else {
-    res.set({
-      'Content-Length': fileInfo.size
-    });
-
-    const stream = fs.createReadStream(filepath, {
-      highWaterMark: 64 * 1024 // 64KB 缓冲区
-    });
-
-    stats.totalBytes += fileInfo.size;
-    stats.requests += 1;
-
-    stream.on('error', (error) => {
-      console.error(`Stream error for ${filename}:`, error);
-      if (!res.headersSent) {
-        res.status(500).send('Internal server error');
-      }
-    });
-
-    stream.pipe(res);
+    object.Body.pipe(res);
+  } catch (error) {
+    console.error(`Failed to read ${filename}:`, error);
+    if (!res.headersSent) {
+      res.status(500).send('Internal server error');
+    }
   }
 });
 
@@ -200,10 +184,8 @@ app.get('/api/download', async (req, res) => {
     return res.status(400).json({ error: 'filename is wrong' });
   }
 
-  const savePath = path.join(musicDir, fullName);
-
   // 检查文件是否已存在
-  if (fs.existsSync(savePath)) {
+  if (await storage.exists(fullName)) {
     const protocol = req.headers['x-forwarded-proto'] || req.protocol;
     const host = req.get('host');
     const fileUrl = `${protocol}://${host}/music/${encodeURIComponent(fullName)}`;
@@ -234,21 +216,10 @@ app.get('/api/download', async (req, res) => {
       responseType: 'stream'
     });
 
-    const writer = fs.createWriteStream(savePath);
-
-    response.data.pipe(writer);
-
-    writer.on('error', (err) => {
-      console.error(`Download error for ${fullName}:`, err.message);
-      fs.unlink(savePath, () => {});
-    });
-
-    writer.on('finish', () => {
-      console.log(`Download finished ${fullName}`);
-    });
+    await storage.put(fullName, response.data, response.headers['content-type']);
+    console.log(`Download finished ${fullName}`);
   } catch (error) {
     console.error(`Download failed for ${fullName}:`, error.message);
-    fs.unlink(savePath, () => {});
   }
 });
 
@@ -269,10 +240,7 @@ function formatFileSize(bytes) {
 // 获取音乐列表 API
 app.get('/api/music/list', async (req, res) => {
   try {
-    const files = await fs.promises.readdir(musicDir);
-    const musicFiles = files.filter(file => 
-      ['.mp3', '.wav', '.flac', '.m4a'].includes(path.extname(file).toLowerCase())
-    );
+    const musicFiles = await storage.list();
 
     // 获取当前请求的完整URL
     const currentUrl = `${req.protocol}://${req.get('host')}${req.originalUrl}`;
@@ -281,17 +249,13 @@ app.get('/api/music/list', async (req, res) => {
     const protocol = req.headers['x-forwarded-proto'] || urlObj.protocol;
     const host = urlObj.host;
 
-    const musicList = await Promise.all(musicFiles.map(async file => {
-      const filePath = path.join(musicDir, file);
-      const stat = await fs.promises.stat(filePath);
-      return {
-        filename: file,
-        url: `${protocol}://${host}/music/${encodeURIComponent(file)}`,
-        size: formatFileSize(stat.size),
-        extension: path.extname(file).slice(1).toUpperCase(),
-        lastModified: stat.mtime.toLocaleString()
-      };
-    }));
+    const musicList = musicFiles.map(file => ({
+        filename: file.filename,
+        url: `${protocol}://${host}/music/${encodeURIComponent(file.filename)}`,
+        size: formatFileSize(file.size),
+        extension: path.extname(file.filename).slice(1).toUpperCase(),
+        lastModified: new Date(file.lastModified).toLocaleString()
+      }));
 
     res.json({
       total: musicList.length,
@@ -321,15 +285,12 @@ app.post('/api/delete/music', async (req, res) => {
     
     // 情况1: 删除所有音乐文件
     if (all === 'true') {
-      const files = await fs.promises.readdir(musicDir);
-      filesToDelete = files.filter(file => 
-        ['.mp3', '.wav', '.flac', '.m4a'].includes(path.extname(file).toLowerCase())
-      );
+      filesToDelete = (await storage.list()).map(file => file.filename);
     } 
     // 情况2: 批量删除指定名称的音乐文件
     else if (names) {
       const nameList = typeof names === 'string' ? names.split(',') : names;
-      const files = await fs.promises.readdir(musicDir);
+      const files = (await storage.list()).map(file => file.filename);
       
       filesToDelete = files.filter(file => {
         const filenameWithoutExt = path.basename(file, path.extname(file));
@@ -350,9 +311,8 @@ app.post('/api/delete/music', async (req, res) => {
 
     // 删除所有匹配的文件
     await Promise.all(filesToDelete.map(async file => {
-      const filePath = path.join(musicDir, file);
-      await fs.promises.unlink(filePath);
-      cache.del(filePath);
+      await storage.delete(file);
+      cache.del(file);
     }));
 
     res.json({
@@ -368,7 +328,12 @@ app.post('/api/delete/music', async (req, res) => {
   }
 });
 
-// 启动服务器
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`music service is running on port ${PORT}`);
+// 初始化示例曲目到持久化存储后再接收请求
+storage.initialize().then(() => {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`music service is running on port ${PORT}`);
+  });
+}).catch(error => {
+  console.error('Failed to initialize music storage:', error);
+  process.exitCode = 1;
 });

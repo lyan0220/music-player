@@ -407,7 +407,8 @@ class PlayerCreator {
                 }
             },
             error: (xhr) => {
-                alert('删除失败: ' + (xhr.responseJSON?.error || xhr.statusText));
+                const error = xhr.responseJSON?.details || xhr.responseJSON?.error || xhr.statusText;
+                alert('删除失败: ' + error);
             }
         });
     }
