@@ -11,12 +11,45 @@ export function createWebDav(env, fetcher = fetch) {
     throw Object.assign(new Error("WebDAV URL must be a clean HTTPS URL"), { status: 503 });
   }
   if (!root.pathname.endsWith("/")) root.pathname += "/";
+  const collection = new URL("music-player/", root);
   const credentials = new TextEncoder().encode(`${env.WEBDAV_USERNAME}:${env.WEBDAV_PASSWORD}`);
   let credentialBytes = "";
   for (const byte of credentials) credentialBytes += String.fromCharCode(byte);
   const auth = `Basic ${btoa(credentialBytes)}`;
-  const makeUrl = (key = "") => new URL(key.split("/").map(encodeURIComponent).join("/"), root);
+  const makeUrl = (key = "") => new URL(key.split("/").map(encodeURIComponent).join("/"), collection);
+  let collectionReady = false;
+  let collectionCheck;
+  const ensureCollection = async () => {
+    if (collectionReady) return;
+    if (!collectionCheck) {
+      collectionCheck = (async () => {
+        const response = await fetcher(collection, {
+          method: "MKCOL",
+          headers: { Authorization: auth },
+          redirect: "manual",
+        });
+        if (response.ok) {
+          collectionReady = true;
+          return;
+        }
+        if (response.status !== 405) throw statusError(response.status);
+        const existing = await fetcher(collection, {
+          method: "PROPFIND",
+          headers: { Authorization: auth, Depth: "0" },
+          redirect: "manual",
+        });
+        if (!existing.ok) throw statusError(existing.status);
+        collectionReady = true;
+      })();
+    }
+    try {
+      await collectionCheck;
+    } finally {
+      collectionCheck = undefined;
+    }
+  };
   const request = async (key, method, headers = {}, body) => {
+    await ensureCollection();
     const streamingBody = typeof ReadableStream !== "undefined" && body instanceof ReadableStream;
     const response = await fetcher(makeUrl(key), { method, headers: { Authorization: auth, ...headers }, body,
       redirect: "manual", ...(streamingBody ? { duplex: "half" } : {}) });
@@ -34,9 +67,9 @@ export function createWebDav(env, fetcher = fetch) {
         const href = block.match(/<(?:\w+:)?href[^>]*>([\s\S]*?)<\//i)?.[1];
         if (!href) continue;
         let path;
-        try { path = decodeURIComponent(new URL(href, root).pathname); } catch { continue; }
-        if (!path.startsWith(root.pathname) || path === root.pathname || path.endsWith("/")) continue;
-        const key = path.slice(root.pathname.length);
+        try { path = decodeURIComponent(new URL(href, collection).pathname); } catch { continue; }
+        if (!path.startsWith(collection.pathname) || path === collection.pathname || path.endsWith("/")) continue;
+        const key = path.slice(collection.pathname.length);
         if (!validFilename(key) || key.includes("/")) continue;
         const size = Number(block.match(/<(?:\w+:)?getcontentlength[^>]*>(\d+)</i)?.[1] || 0);
         const modified = block.match(/<(?:\w+:)?getlastmodified[^>]*>([^<]+)</i)?.[1];

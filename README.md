@@ -11,6 +11,8 @@
 | R2 | Wrangler 中 `MUSIC_BUCKET` binding | 首次部署时由 Wrangler 自动创建 bucket |
 | WebDAV | secrets `WEBDAV_URL`、`WEBDAV_USERNAME`、`WEBDAV_PASSWORD` | HTTPS；支持 PROPFIND、HEAD、GET、PUT、DELETE。服务器应支持 Range GET 才能拖动播放进度 |
 
+WebDAV 文件保存在 `WEBDAV_URL` 下的 `music-player/` 子目录中，首次使用时自动创建。原来直接放在 `WEBDAV_URL` 目录中的文件不会自动搬迁，也不会显示在播放器列表；如需继续使用，请手动移入 `music-player/`。
+
 管理员密码必须配置为 Worker secret `ADMIN_PASSWORD`。未配置时管理操作失败关闭。不要把密码放到 URL；删除 API 兼容旧查询参数，但建议在 POST JSON body 中传入。
 
 ## 部署（Cloudflare Workers Builds）
