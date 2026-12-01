@@ -21,13 +21,14 @@
 
 1. 在 Cloudflare Dashboard 创建名为 `music-player` 的 Worker。部署前确认账户中没有同名 Worker，避免更新到其他项目。
 2. 在 Worker **Settings → Variables and Secrets** 中设置运行时 secret `ADMIN_PASSWORD`。使用 WebDAV 时也设置 `WEBDAV_URL`、`WEBDAV_USERNAME` 和 `WEBDAV_PASSWORD`。不要把这些值放入仓库或 Build variables。使用 R2 时保持 `STORAGE_BACKEND = "r2"`；使用 WebDAV 时改为 `"webdav"`。
-3. 在 Worker **Settings → Builds** 将 Worker 连接到此 GitHub 仓库，并设置：
-   - Production branch：`cf-deploy`
+3. 在 Worker **Settings → Builds** 连接此 GitHub 仓库。连接时 Cloudflare 可能默认选择仓库的 `main` 分支；保存连接后，在 **Settings → Build(s) → Branch control** 将 Production branch 改为 `cf-deploy` 并保存。若分支列表中没有 `cf-deploy`，先确认该分支已推送到 GitHub。
+4. 设置构建选项：
    - Root directory：仓库根目录
    - Build command：留空
    - Deploy command：首次使用 `npm run deploy:bootstrap`
    - 关闭 Preview deployments，直到为预览配置独立资源和 secrets。
-4. 等首次 Build 成功后，将 Deploy command 改为 `npm run deploy:production`。这是一次性的 Dashboard 设置调整，后续无需改源码或部署命令。
+5. 连接仓库不会自动构建连接前已有的提交。保存分支和构建设置后，向 `cf-deploy` 推送一个新 commit 以触发首次 Build。
+6. 等首次 Build 成功后，将 Deploy command 改为 `npm run deploy:production`。这是一次性的 Dashboard 设置调整，后续无需改源码或部署命令。
 
 Bootstrap 会先部署 Worker，以便 Wrangler 创建并绑定 D1 和 R2，然后应用远程 D1 migrations。首次部署到 migration 完成之间，Worker 可能暂时还不能正常处理依赖数据库的请求；等首次 Build 成功后再分享 Worker 地址。若 migration 失败，资源和 Worker 已创建，修复问题后重新运行 bootstrap。
 
