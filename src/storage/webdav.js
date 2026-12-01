@@ -81,7 +81,24 @@ export function createWebDav(env, fetcher = fetch) {
     async head(key) {
       const r = await request(key, "HEAD");
       if (r.status === 404) return null;
-      return { key, size: Number(r.headers.get("content-length") || 0), uploaded: r.headers.get("last-modified"), etag: r.headers.get("etag"), contentType: r.headers.get("content-type") };
+      const size = Number(r.headers.get("content-length"));
+      if (Number.isFinite(size) && size > 0) {
+        return { key, size, uploaded: r.headers.get("last-modified"), etag: r.headers.get("etag"), contentType: r.headers.get("content-type") };
+      }
+
+      const xml = `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getcontentlength/><d:getlastmodified/><d:getetag/></d:prop></d:propfind>`;
+      const properties = await request(key, "PROPFIND", { Depth: "0", "Content-Type": "application/xml; charset=utf-8" }, xml);
+      const text = await properties.text();
+      const length = text.match(/<(?:\w+:)?getcontentlength[^>]*>(\d+)</i)?.[1];
+      const modified = text.match(/<(?:\w+:)?getlastmodified[^>]*>([^<]+)</i)?.[1];
+      const etag = text.match(/<(?:\w+:)?getetag[^>]*>([^<]+)</i)?.[1];
+      return {
+        key,
+        size: Number(length || 0),
+        uploaded: r.headers.get("last-modified") || modified,
+        etag: r.headers.get("etag") || etag,
+        contentType: r.headers.get("content-type"),
+      };
     },
     async get(key, range) {
       const headers = range ? { Range: `bytes=${range.start}-${range.end}` } : {};
