@@ -12,10 +12,7 @@ STORAGE_BACKEND = "r2"
 
 [[r2_buckets]]
 binding = "MUSIC_BUCKET"
-bucket_name = "music-player"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "music-player-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
 migrations_dir = "migrations"

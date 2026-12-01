@@ -8,48 +8,34 @@
 
 | 后端 | 配置 | 要求 |
 |---|---|---|
-| R2 | Wrangler 中 `MUSIC_BUCKET` binding | 创建 R2 bucket |
+| R2 | Wrangler 中 `MUSIC_BUCKET` binding | 首次部署时由 Wrangler 自动创建 bucket |
 | WebDAV | secrets `WEBDAV_URL`、`WEBDAV_USERNAME`、`WEBDAV_PASSWORD` | HTTPS；支持 PROPFIND、HEAD、GET、PUT、DELETE。服务器应支持 Range GET 才能拖动播放进度 |
 
 管理员密码必须配置为 Worker secret `ADMIN_PASSWORD`。未配置时管理操作失败关闭。不要把密码放到 URL；删除 API 兼容旧查询参数，但建议在 POST JSON body 中传入。
 
-## 部署
+## 部署（Cloudflare Workers Builds）
 
-需要 Node.js 与 npm。
+需要 Node.js 与 npm。此分支使用 Cloudflare Worker `music-player`。`wrangler.toml` 只声明 D1/R2 binding，不硬编码账户中的数据库 ID、数据库名或 bucket 名；Wrangler 首次部署时会自动创建资源，生成的资源可在 Cloudflare Dashboard 查看。部署无需按账户修改 `wrangler.toml` 或 `package.json`。
 
-1. 安装依赖并登录 Cloudflare：
+### 首次配置与引导
 
-   ```sh
-   npm install
-   npx wrangler login
-   ```
+1. 在 Cloudflare Dashboard 创建名为 `music-player` 的 Worker。部署前确认账户中没有同名 Worker，避免更新到其他项目。
+2. 在 Worker **Settings → Variables and Secrets** 中设置运行时 secret `ADMIN_PASSWORD`。使用 WebDAV 时也设置 `WEBDAV_URL`、`WEBDAV_USERNAME` 和 `WEBDAV_PASSWORD`。不要把这些值放入仓库或 Build variables。使用 R2 时保持 `STORAGE_BACKEND = "r2"`；使用 WebDAV 时改为 `"webdav"`。
+3. 在 Worker **Settings → Builds** 将 Worker 连接到此 GitHub 仓库，并设置：
+   - Production branch：`codex/cloudflare-storage`
+   - Root directory：仓库根目录
+   - Build command：留空
+   - Deploy command：首次使用 `npm run deploy:bootstrap`
+   - 关闭 Preview deployments，直到为预览配置独立资源和 secrets。
+4. 等首次 Build 成功后，将 Deploy command 改为 `npm run deploy:production`。这是一次性的 Dashboard 设置调整，后续无需改源码或部署命令。
 
-2. 创建资源：
+Bootstrap 会先部署 Worker，以便 Wrangler 创建并绑定 D1 和 R2，然后应用远程 D1 migrations。首次部署到 migration 完成之间，Worker 可能暂时还不能正常处理依赖数据库的请求；等首次 Build 成功后再分享 Worker 地址。若 migration 失败，资源和 Worker 已创建，修复问题后重新运行 bootstrap。
 
-   ```sh
-   npx wrangler r2 bucket create music-player
-   npx wrangler d1 create music-player-db
-   ```
+Cloudflare Workers Builds 管理部署授权；不要在仓库中保存 Cloudflare API token。
 
-   把 D1 创建命令输出的 `database_id` 填入 `wrangler.toml` 的 `database_id`。
+### 后续自动部署
 
-3. 设置密钥。管理员密码必须设置；WebDAV 模式还需设置三个 WebDAV secret：
-
-   ```sh
-   npx wrangler secret put ADMIN_PASSWORD
-   npx wrangler secret put WEBDAV_URL
-   npx wrangler secret put WEBDAV_USERNAME
-   npx wrangler secret put WEBDAV_PASSWORD
-   ```
-
-   使用 R2 时设置 `[vars] STORAGE_BACKEND = "r2"`；使用 WebDAV 时将其改成 `"webdav"`。运行时切换 UI 只能切换到已配置的后端。
-
-4. 初始化 D1 并部署：
-
-   ```sh
-   npm run db:migrate:remote
-   npm run deploy
-   ```
+配置完成后，推送到 `codex/cloudflare-storage` 会触发生产部署。`npm run deploy:production` 会先运行 `npm run db:migrate:remote`，再运行 `npm run deploy`；迁移失败时不会继续部署。D1 migrations 在 Worker 代码发布前生效，新增 migration 应兼容当前仍在运行的版本。
 
 本地开发：
 
@@ -57,8 +43,6 @@
 npm run db:migrate:local
 npm run dev
 ```
-
-部署配置中 R2 和 D1 binding 可按自己的账户资源修改。R2 bucket 不需要公开访问，Worker 使用 binding 访问对象。
 
 ## API
 

@@ -10,8 +10,10 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:migrate:local": "wrangler d1 migrations apply music-player-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply music-player-db --remote"
+    "deploy:bootstrap": "npm run deploy && npm run db:migrate:remote",
+    "deploy:production": "npm run db:migrate:remote && npm run deploy",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
