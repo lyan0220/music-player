@@ -4,6 +4,6 @@ import web from "./service.mjs";
 
 export default appRoot("music-player", ({ provision }) => {
   const adminPassword = provision(variable.secret({ name: "ADMIN_PASSWORD" })); // Protects the music deletion API.
-  const music = provision(bucket({ name: "music-files" }));
+  const music = provision(bucket({ name: "musicfiles" }));
   provision(web, { input: { adminPassword }, deps: { music } });
 });

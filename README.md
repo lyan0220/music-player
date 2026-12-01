@@ -44,7 +44,7 @@ services:
 
 ### Prisma Compute 部署
 
-Prisma Compute 会自动创建 `music-files` 对象存储桶，用于持久化歌曲文件。首次启动时，项目自带的 `music/` 示例歌曲会复制到该存储桶；之后新增和删除的歌曲都保存在对象存储中。
+Prisma Compute 会自动创建 `musicfiles` 对象存储桶，用于持久化歌曲文件。首次启动时，项目自带的 `music/` 示例歌曲会复制到该存储桶；之后新增和删除的歌曲都保存在对象存储中。
 
 ## api
 获取音乐列表:
