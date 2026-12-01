@@ -22,7 +22,7 @@
 1. 在 Cloudflare Dashboard 创建名为 `music-player` 的 Worker。部署前确认账户中没有同名 Worker，避免更新到其他项目。
 2. 在 Worker **Settings → Variables and Secrets** 中设置运行时 secret `ADMIN_PASSWORD`。使用 WebDAV 时也设置 `WEBDAV_URL`、`WEBDAV_USERNAME` 和 `WEBDAV_PASSWORD`。不要把这些值放入仓库或 Build variables。使用 R2 时保持 `STORAGE_BACKEND = "r2"`；使用 WebDAV 时改为 `"webdav"`。
 3. 在 Worker **Settings → Builds** 将 Worker 连接到此 GitHub 仓库，并设置：
-   - Production branch：`codex/cloudflare-storage`
+   - Production branch：`cf-deploy`
    - Root directory：仓库根目录
    - Build command：留空
    - Deploy command：首次使用 `npm run deploy:bootstrap`
@@ -35,7 +35,7 @@ Cloudflare Workers Builds 管理部署授权；不要在仓库中保存 Cloudfla
 
 ### 后续自动部署
 
-配置完成后，推送到 `codex/cloudflare-storage` 会触发生产部署。`npm run deploy:production` 会先运行 `npm run db:migrate:remote`，再运行 `npm run deploy`；迁移失败时不会继续部署。D1 migrations 在 Worker 代码发布前生效，新增 migration 应兼容当前仍在运行的版本。
+配置完成后，推送到 `cf-deploy` 会触发生产部署。`npm run deploy:production` 会先运行 `npm run db:migrate:remote`，再运行 `npm run deploy`；迁移失败时不会继续部署。D1 migrations 在 Worker 代码发布前生效，新增 migration 应兼容当前仍在运行的版本。
 
 本地开发：
 
